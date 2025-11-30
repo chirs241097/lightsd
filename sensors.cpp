@@ -2,6 +2,7 @@
 //3-Clause BSD License
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
 #include <variant>
 #include <thread>
 #include <sys/types.h>
