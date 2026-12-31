@@ -75,6 +75,9 @@ Surprise!
 
 # Tested on
  - Lenovo ThinkPad X1 Yoga 1st gen.
+ - Framework Laptop (11th gen Intel)
+ - MacBookPro15,1
+ - MacBookPro17,1 (patched kernel required: https://github.com/AsahiLinux/linux/pull/705)
 
 # Integration
 Take `acpid` as an example.
