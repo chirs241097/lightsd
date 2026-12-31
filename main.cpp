@@ -14,6 +14,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "sensors.hpp"
 #include "utils.hpp"
 #include "sensor_als.hpp"
 #include "brightness_ctrl.hpp"
@@ -197,8 +198,23 @@ int main()
 	signal(SIGTERM,sighandler);
 	signal(SIGINT,sighandler);
 	als_id=SensorBase::detect_sensor("als");
-	if(!~als_id)return puts("No ALS found!"),1;
-	if(als.init(als_id,"in_intensity"))return puts("Failed to initialize sensor."),1;
+	if (~als_id) {
+		if (als.init(als_id, "in_intensity")) {
+			puts("Failed to initialize sensor.");
+			return 1;
+		}
+	} else {
+		als_id = SensorBase::detect_sensor("aop-sensors-als");
+		if (~als_id) {
+			if (als.init(als_id, "in_illuminance")) {
+				puts("Failed to initialize AOP sensor.");
+				return 1;
+			}
+		} else {
+			puts("No ALS found!");
+			return 1;
+		}
+	}
 	als.set_reader_callback(als_callback);
 	float init_val=als.get_value();
 	manualmode=false;

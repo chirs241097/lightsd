@@ -2,8 +2,9 @@
 //3-Clause BSD License
 #include <cstdio>
 #include <cstring>
+#include <cstdint>
 #include <algorithm>
-#include <variant>
+#include <filesystem>
 #include <thread>
 #include <sys/types.h>
 #include <poll.h>
@@ -28,6 +29,16 @@ void SensorBase::parse_type_string(std::string type,scan_t* ti)
 	ti->is_le=std::string(endian)=="le";
 	ti->is_signed=sign=='s';
 }
+std::any SensorBase::int_cast(int v, scan_t ti)
+{
+	switch (ti.bits) {
+		case  8: return ti.is_signed ? std::any( int8_t(v)) : std::any( uint8_t(v));
+		case 16: return ti.is_signed ? std::any(int16_t(v)) : std::any(uint16_t(v));
+		case 32: return ti.is_signed ? std::any(int32_t(v)) : std::any(uint32_t(v));
+		case 64: return ti.is_signed ? std::any(int64_t(v)) : std::any(uint64_t(v));
+		default: return v;
+	}
+}
 void SensorBase::readbuffer()
 {
 	pollfd p[2];
@@ -51,8 +62,8 @@ void SensorBase::readbuffer()
 			std::string es=std::get<std::string>(enabled_scan_elem[i])+"_value";
 			std::vector<char> pp(p,p+ti.storagebits/8);
 			if(ti.is_le^PLATFORM_IS_LITTLEENDIAN)
-			std::reverse(pp.begin(),pp.end());
-			auto readint=[&](auto t){
+            std::reverse(pp.begin(),pp.end());
+            auto readint=[&](auto t){
 				memcpy(&t,pp.data(),ti.storagebits/8);
 				t>>=ti.shift;dict[es]=t;
 			};
@@ -102,9 +113,15 @@ void SensorBase::enable_scan_element(std::string elem)
 
 	path elem_idx_path=sysfspath/"scan_elements"/(elem_base+"_index");
 	int idx;dict[elem_base+"_index"]=idx=readint(elem_idx_path.c_str());
-	
-	path raw_val_path=sysfspath/(elem_base+"_raw");//initial value
-	dict[elem_base+"_value"]=readint(raw_val_path.c_str());
+
+	//initial value
+	path raw_val_path=sysfspath/(elem_base+"_raw");
+	if (filesystem::is_regular_file(raw_val_path))
+		dict[elem_base+"_value"]=int_cast(readint(raw_val_path.c_str()), st);
+	else {
+		path raw_val_path=sysfspath/(elem_base+"_input");
+		dict[elem_base+"_value"]=int_cast(readint(raw_val_path.c_str()), st);
+	}
 
 	enabled_scan_elem.insert(
 		std::upper_bound(enabled_scan_elem.begin(),enabled_scan_elem.end(),
@@ -122,10 +139,17 @@ bool SensorBase::init(int id,std::string _sensor_basename)
 	using filesystem::path;
 	path name_path=sysfspath/"name";
 	type=readstr(name_path.c_str());
+	while (!type.empty() && type.back() == '\n') type.pop_back();
 	path scale_path=sysfspath/(sensor_basename+"_scale");
-	dict[sensor_basename+"_scale"]=readfloat(scale_path.c_str());
+	if (filesystem::is_regular_file(scale_path))
+		dict[sensor_basename + "_scale"] = readfloat(scale_path.c_str());
+	else
+		dict[sensor_basename + "_scale"] = 1.0;
 	path offset_path=sysfspath/(sensor_basename+"_offset");
-	dict[sensor_basename+"_offset"]=readfloat(offset_path.c_str());
+	if (filesystem::is_regular_file(offset_path))
+		dict[sensor_basename + "_offset"] = readfloat(offset_path.c_str());
+	else
+		dict[sensor_basename + "_offset"] = 0.0;
 
 	reset();
 	ignore_result(pipe(qpipe));

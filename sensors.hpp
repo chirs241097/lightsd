@@ -41,6 +41,7 @@ class SensorBase
 		void enable_buffer();
 		void parse_type_string(std::string type,scan_t* ti);
 		void readbuffer();
+		static std::any int_cast(int v, scan_t ti);
 	protected:
 		std::string type,sensor_basename;
 		filesystem::path devbufpath;
